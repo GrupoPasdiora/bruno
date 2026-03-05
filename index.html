@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>GestorSócios</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone@7.23.2/babel.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{height:100%;background:#F0F4F8;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;font-stretch:normal}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:4px}
+input,select,button,textarea{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-stretch:normal}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div id="root" style="height:100%"></div>
+
+<script type="text/babel">
+const {useState, useRef, useEffect, useReducer} = React;
+
+const C = {
+  bg:'#F0F4F8', card:'#FFFFFF', border:'#E2E8F0',
+  text:'#0F172A', muted:'#64748B', light:'#94A3B8',
+  accent:'#0D9488', accentBg:'#F0FDFA', accentBorder:'#99F6E4',
+  red:'#EF4444', redBg:'#FEF2F2',
+  green:'#059669', greenBg:'#ECFDF5',
+  amber:'#D97706',
+  purple:'#7C3AED', purpleBg:'#F5F3FF',
+  shadow:'0 1px 3px rgba(0,0,0,.08)',
+};
+
+const SOCIOS = [
+  {id:'A', nome:'Bruno',   ini:'BR', cor:'#0D9488', bg:'#F0FDFA'},
+  {id:'B', nome:'Leudson', ini:'LE', cor:'#7C3AED', bg:'#F5F3FF'},
+  {id:'C', nome:'Otávio',  ini:'OT', cor:'#0369A1', bg:'#F0F9FF'},
+  {id:'D', nome:'Gabriel', ini:'GA', cor:'#B45309', bg:'#FFFBEB'},
+];
+
+const INVS = [
+  {
+    id:'pred_y', nome:'Predio Y', tipo:'Imovel', emoji:'🏢',
+    keys:'prédio edificio iptu condominio aluguel luz agua manutencao reforma seguro predial imovel',
+    cotas:[{sid:'A',pct:60},{sid:'B',pct:40}],
+  },
+  {
+    id:'cam_x', nome:'Caminhonete X', tipo:'Veiculo', emoji:'🚛',
+    keys:'caminhonete veiculo ipva seguro auto combustivel revisao pneu oficina multa',
+    cotas:[{sid:'A',pct:40},{sid:'C',pct:35},{sid:'D',pct:25}],
+  },
+  {
+    id:'fin_z', nome:'Financiamento Z', tipo:'Credito', emoji:'💳',
+    keys:'financiamento parcela prestacao emprestimo banco boleto credito juros',
+    cotas:[{sid:'B',pct:55},{sid:'D',pct:45}],
+  },
+];
+
+const PAGS0 = [
+  {id:1, invId:'pred_y', valor:1850, pago:'A', desc:'IPTU 1ª parcela — Prédio Y',    data:'2025-02-05'},
+  {id:2, invId:'cam_x',  valor:3200, pago:'C', desc:'Revisão + pneus Caminhonete X', data:'2025-02-12'},
+  {id:3, invId:'fin_z',  valor:4750, pago:'B', desc:'Parcela fevereiro — Fin. Z',    data:'2025-02-20'},
+  {id:4, invId:'pred_y', valor:680,  pago:'B', desc:'Conta de luz Prédio Y',          data:'2025-03-01'},
+  {id:5, invId:'cam_x',  valor:920,  pago:'D', desc:'Seguro Caminhonete X',           data:'2025-03-02'},
+];
+
+const INDS0 = [
+  {id:1, de:'A', para:'C', valor:18000, desc:'Consultoria de implantação', data:'2025-02-10'},
+  {id:2, de:'D', para:'B', valor:9500,  desc:'Serviço de marketing digital', data:'2025-02-28'},
+];
+
+const R$ = function(v){ return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0); };
+const fmtD = function(d){ return new Date(d+'T12:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}); };
+const getSocio = function(id){ return SOCIOS.find(function(s){return s.id===id;}); };
+const getInv   = function(id){ return INVS.find(function(i){return i.id===id;}); };
+
+function calcPos(pags, inds) {
+  var p = {};
+  SOCIOS.forEach(function(s){ p[s.id]={aRec:0,aPag:0,com:0}; });
+  pags.forEach(function(pg){
+    var iv=getInv(pg.invId); if(!iv) return;
+    iv.cotas.forEach(function(c){
+      var v=pg.valor*c.pct/100;
+      if(c.sid!==pg.pago){ p[c.sid].aPag+=v; p[pg.pago].aRec+=v; }
+    });
+  });
+  inds.forEach(function(i){ p[i.de].com+=i.valor*.2; });
+  return p;
+}
+
+function reducer(st, a) {
+  if(a.t==='PAG') return {pags:[...st.pags,a.v], inds:st.inds};
+  if(a.t==='IND') return {pags:st.pags, inds:[...st.inds,a.v]};
+  return st;
+}
+
+function Av(props) {
+  var s=props.s, sz=props.sz||36;
+  return (
+    <div style={{width:sz,height:sz,borderRadius:'50%',flexShrink:0,background:s.bg,border:'1.5px solid '+s.cor+'44',display:'flex',alignItems:'center',justifyContent:'center',fontSize:sz*.32,fontWeight:700,color:s.cor}}>
+      {s.ini}
+    </div>
+  );
+}
+
+function Pill(props) {
+  return (
+    <span style={{background:props.bg||C.accentBg,color:props.c||C.accent,borderRadius:6,padding:'2px 8px',fontSize:11,fontWeight:600}}>
+      {props.children}
+    </span>
+  );
+}
+
+function Cd(props) {
+  return (
+    <div style={Object.assign({},{background:C.card,borderRadius:14,border:'1px solid '+C.border,boxShadow:C.shadow},props.style||{})}>
+      {props.children}
+    </div>
+  );
+}
+
+function TabDash(props) {
+  var pags=props.pags, inds=props.inds;
+  var pos=calcPos(pags,inds);
+  var totPago=pags.reduce(function(a,p){return a+p.valor;},0);
+  var totCom=inds.reduce(function(a,i){return a+i.valor*.2;},0);
+  var totPend=Object.values(pos).reduce(function(a,p){return a+p.aPag;},0);
+
+  return (
+    <div style={{overflowY:'auto',padding:'18px 14px 28px'}}>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:16}}>
+        {[
+          {icon:'💰',val:R$(totPago), label:'Total pago',        c:C.accent},
+          {icon:'⏳',val:R$(totPend), label:'A acertar (bruto)', c:C.red},
+          {icon:'🤝',val:R$(totCom),  label:'Comissões geradas', c:C.purple},
+          {icon:'📁',val:'3',          label:'Investimentos',     c:C.amber},
+        ].map(function(k,i){
+          return (
+            <Cd key={i} style={{padding:'14px 16px',animation:'fadeUp .3s '+(i*.07)+'s ease both'}}>
+              <div style={{fontSize:20,marginBottom:6}}>{k.icon}</div>
+              <div style={{fontSize:17,fontWeight:800,color:k.c,fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif"}}>{k.val}</div>
+              <div style={{fontSize:11,color:C.muted,marginTop:2}}>{k.label}</div>
+            </Cd>
+          );
+        })}
+      </div>
+
+      <h3 style={{fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",fontSize:14,color:C.text,marginBottom:10}}>Posição por Sócio</h3>
+      <div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:16}}>
+        {SOCIOS.map(function(s){
+          var p=pos[s.id];
+          var saldo=p.com+p.aRec-p.aPag;
+          return (
+            <Cd key={s.id} style={{padding:'14px 16px'}}>
+              <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:12}}>
+                <Av s={s} sz={38}/>
+                <div style={{flex:1}}>
+                  <div style={{fontWeight:700,fontSize:13,color:C.text}}>{s.nome}</div>
+                  <div style={{fontSize:11,color:C.muted}}>Sócio {s.id}</div>
+                </div>
+                <div style={{textAlign:'right'}}>
+                  <div style={{fontWeight:800,fontSize:14,fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",color:saldo>=0?C.green:C.red}}>{R$(saldo)}</div>
+                  <div style={{fontSize:10,color:C.muted}}>saldo líquido</div>
+                </div>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:6}}>
+                {[{l:'A Receber',v:p.aRec,c:C.green},{l:'A Pagar',v:p.aPag,c:C.red},{l:'Comissões',v:p.com,c:C.purple}].map(function(m,j){
+                  return (
+                    <div key={j} style={{background:C.bg,borderRadius:8,padding:'7px 9px'}}>
+                      <div style={{fontSize:10,color:C.muted,marginBottom:2}}>{m.l}</div>
+                      <div style={{fontSize:11,fontWeight:700,color:m.c}}>{R$(m.v)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Cd>
+          );
+        })}
+      </div>
+
+      <h3 style={{fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",fontSize:14,color:C.text,marginBottom:10}}>Estrutura de Cotas</h3>
+      {INVS.map(function(iv){
+        return (
+          <Cd key={iv.id} style={{padding:'14px 16px',marginBottom:8}}>
+            <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:10}}>
+              <div style={{width:36,height:36,borderRadius:10,background:C.accentBg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:18}}>{iv.emoji}</div>
+              <div>
+                <div style={{fontWeight:700,fontSize:13,color:C.text}}>{iv.nome}</div>
+                <div style={{fontSize:11,color:C.muted}}>{iv.tipo}</div>
+              </div>
+            </div>
+            <div style={{height:6,borderRadius:6,overflow:'hidden',background:C.border,display:'flex',marginBottom:8}}>
+              {iv.cotas.map(function(c,i){return <div key={i} style={{width:c.pct+'%',background:getSocio(c.sid).cor,opacity:.8}}/>;} )}
+            </div>
+            <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+              {iv.cotas.map(function(c){
+                var s=getSocio(c.sid);
+                return (
+                  <div key={c.sid} style={{display:'flex',alignItems:'center',gap:5,background:s.bg,border:'1px solid '+s.cor+'33',borderRadius:20,padding:'3px 10px'}}>
+                    <Av s={s} sz={18}/>
+                    <span style={{fontSize:11,fontWeight:700,color:s.cor}}>{c.pct}%</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Cd>
+        );
+      })}
+    </div>
+  );
+}
+
+function buildPrompt() {
+  var lines = ['Você é GestorBot, assistente financeiro de uma empresa com sócios múltiplos.', '', 'SÓCIOS:'];
+  SOCIOS.forEach(function(s){ lines.push('- '+s.nome+' (código: '+s.id+')'); });
+  lines.push(''); lines.push('INVESTIMENTOS:');
+  INVS.forEach(function(iv){
+    var cotasStr=iv.cotas.map(function(c){return getSocio(c.sid).nome+' '+c.pct+'%';}).join(', ');
+    lines.push('📌 '+iv.nome+' (id: '+iv.id+') — '+iv.tipo);
+    lines.push('  Sócios: '+cotasStr);
+    lines.push('  Palavras-chave: '+iv.keys);
+    lines.push('');
+  });
+  lines.push('REGRAS:');
+  lines.push('1. Se receber imagem ou PDF de comprovante, extraia OBRIGATORIAMENTE: data, hora, valor, destinatário/favorecido, banco/instituição e tipo (PIX, boleto, TED etc)');
+  lines.push('2. Mostre esses dados extraídos em formato de card visual antes da divisão, assim:');
+  lines.push('   📄 COMPROVANTE LIDO');
+  lines.push('   📅 Data/Hora: DD/MM/AAAA às HH:MM');
+  lines.push('   💸 Valor: R$ X.XXX,XX');
+  lines.push('   👤 Destinatário: nome do favorecido');
+  lines.push('   🏦 Banco: nome do banco');
+  lines.push('   🔖 Tipo: PIX / Boleto / TED');
+  lines.push('3. Identifique o investimento pelas palavras-chave, destinatário ou contexto');
+  lines.push('4. Divida proporcionalmente pelas cotas');
+  lines.push('5. Mostre tabela: Sócio | % | Valor | Status');
+  lines.push('6. Responda em português brasileiro com emojis');
+  lines.push('7. Se não identificar o investimento, pergunte');
+  lines.push('');
+  lines.push('Se identificou tudo claramente, inclua AO FINAL:');
+  lines.push('|||REG|||{"investimentoId":"id","valor":0.00,"pagoPor":"X","descricao":"texto"}|||FIM|||');
+  return lines.join('\n');
+}
+
+var SYS_PROMPT = buildPrompt();
+
+function TabWpp(props) {
+  var dispatch=props.dispatch;
+  var [chat,setChat] = useState([{r:'bot',t:'Olá! 👋 Sou o GestorBot.\n\nEnvie o comprovante (foto ou PDF) ou descreva qualquer pagamento. Identifico automaticamente o investimento, calculo a divisão e registro tudo!'}]);
+  var [txt,setTxt]   = useState('');
+  var [arq,setArq]   = useState(null);
+  var [load,setLoad] = useState(false);
+  var [apiKey,setApiKey] = useState('');
+  var [showKey,setShowKey] = useState(false);
+  var endRef = useRef(null);
+  var fRef   = useRef(null);
+
+  useEffect(function(){ endRef.current&&endRef.current.scrollIntoView({behavior:'smooth'}); },[chat,load]);
+
+  function send() {
+    if(!txt.trim()&&!arq) return;
+    var label=txt||(arq?'📎 '+arq.name:'');
+    setChat(function(c){return [...c,{r:'user',t:label}];});
+    var arqSnap=arq;
+    setTxt(''); setArq(null); setLoad(true);
+
+    var hist=chat.slice(1).map(function(m){return {role:m.r==='user'?'user':'assistant',content:m.t};});
+
+    function proceed(uc) {
+      if(!apiKey.trim()){
+        setChat(function(c){return [...c,{r:'bot',t:'🔑 Para usar a IA, cole sua API Key da OpenAI no campo acima.'}];});
+        setLoad(false);
+        return;
+      }
+
+      // Monta mensagens no formato OpenAI
+      var messages = [{role:'system', content:SYS_PROMPT}];
+      hist.forEach(function(m){ messages.push(m); });
+
+      // Conteúdo da mensagem atual
+      var userMsg;
+      if(Array.isArray(uc)) {
+        // tem imagem — converte para formato OpenAI
+        var parts = [];
+        uc.forEach(function(block){
+          if(block.type==='image'){
+            parts.push({type:'image_url', image_url:{url:'data:'+block.source.media_type+';base64,'+block.source.data}});
+          } else if(block.type==='text'){
+            parts.push({type:'text', text:block.text});
+          }
+        });
+        userMsg = {role:'user', content:parts};
+      } else {
+        userMsg = {role:'user', content:uc};
+      }
+      messages.push(userMsg);
+
+      fetch('https://api.openai.com/v1/chat/completions',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey.trim()},
+        body:JSON.stringify({
+          model:'gpt-4o',
+          max_tokens:1000,
+          messages:messages,
+        }),
+      }).then(function(res){return res.json();}).then(function(data){
+        var raw=(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||'Erro ao processar.';
+        var m=raw.match(/\|\|\|REG\|\|\|([\s\S]*?)\|\|\|FIM\|\|\|/);
+        var pend=null;
+        if(m){try{pend=JSON.parse(m[1].trim());}catch(e){}}
+        var clean=raw.replace(/\|\|\|REG\|\|\|[\s\S]*?\|\|\|FIM\|\|\|/,'').trim();
+        setChat(function(c){return [...c,{r:'bot',t:clean,pend:pend}];});
+        setLoad(false);
+      }).catch(function(){
+        setChat(function(c){return [...c,{r:'bot',t:'❌ Erro de conexão. Tente novamente.'}];});
+        setLoad(false);
+      });
+    }
+
+    if(arqSnap) {
+      var fr=new FileReader();
+      fr.onload=function(){
+        var b64=fr.result.split(',')[1];
+        var mt=arqSnap.type||'image/jpeg';
+        proceed([
+          {type:'image',source:{media_type:mt,data:b64}},
+          {type:'text',text:txt||'Analise este comprovante e identifique o pagamento.'}
+        ]);
+      };
+      fr.readAsDataURL(arqSnap);
+    } else {
+      proceed(txt);
+    }
+  }
+
+  function reg(pag) {
+    dispatch({t:'PAG',v:{invId:pag.investimentoId,pago:pag.pagoPor,valor:pag.valor,desc:pag.descricao,id:Date.now(),data:new Date().toISOString().slice(0,10)}});
+    setChat(function(c){return [...c,{r:'bot',t:'✅ Registrado!\n\nDashboard e extrato atualizados automaticamente.'}];});
+  }
+
+  return (
+    <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
+      {/* API Key banner */}
+      {!apiKey.trim() && (
+        <div style={{background:'#FFFBEB',borderBottom:'1px solid #FDE68A',padding:'10px 14px',flexShrink:0}}>
+          <div style={{fontSize:11,color:'#92400E',fontWeight:700,marginBottom:6}}>🔑 COLE SUA API KEY DA OPENAI PARA ATIVAR A IA</div>
+          <div style={{display:'flex',gap:6}}>
+            <input
+              type={showKey?'text':'password'}
+              value={apiKey}
+              onChange={function(e){setApiKey(e.target.value);}}
+              placeholder="sk-..."
+              style={{flex:1,background:'#fff',border:'1px solid #FCD34D',borderRadius:8,padding:'7px 10px',fontSize:12,color:'#1a1a1a',outline:'none'}}
+            />
+            <button onClick={function(){setShowKey(function(v){return !v;});}} style={{background:'#FEF3C7',border:'1px solid #FCD34D',borderRadius:8,padding:'7px 10px',cursor:'pointer',fontSize:13}}>
+              {showKey?'🙈':'👁'}
+            </button>
+          </div>
+          <div style={{fontSize:10,color:'#B45309',marginTop:5}}>Obtenha em platform.openai.com → API Keys. A chave fica só nesta sessão.</div>
+        </div>
+      )}
+      {apiKey.trim() && (
+        <div style={{background:'#ECFDF5',borderBottom:'1px solid #6EE7B7',padding:'7px 14px',flexShrink:0,display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+          <span style={{fontSize:11,color:'#065F46',fontWeight:600}}>✅ API Key configurada</span>
+          <button onClick={function(){setApiKey('');}} style={{background:'none',border:'none',color:'#6B7280',cursor:'pointer',fontSize:11,textDecoration:'underline'}}>trocar</button>
+        </div>
+      )}
+      <div style={{background:C.accent,padding:'12px 16px',display:'flex',alignItems:'center',gap:10,flexShrink:0}}>
+        <div style={{width:40,height:40,borderRadius:'50%',background:'rgba(255,255,255,.2)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:20}}>🤖</div>
+        <div>
+          <div style={{fontWeight:700,color:'#fff',fontSize:14,fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif"}}>GestorBot</div>
+          <div style={{fontSize:11,color:'rgba(255,255,255,.7)'}}>Assistente financeiro inteligente</div>
+        </div>
+      </div>
+
+      <div style={{flex:1,overflowY:'auto',padding:'14px 12px',display:'flex',flexDirection:'column',gap:8,background:'#EEF2F7'}}>
+        {chat.map(function(m,i){
+          return (
+            <div key={i} style={{display:'flex',flexDirection:'column',alignItems:m.r==='user'?'flex-end':'flex-start'}}>
+              <div style={{maxWidth:'80%',padding:'10px 14px',fontSize:13,lineHeight:1.6,whiteSpace:'pre-wrap',background:m.r==='user'?C.accent:'#fff',color:m.r==='user'?'#fff':C.text,borderRadius:m.r==='user'?'18px 18px 4px 18px':'18px 18px 18px 4px',boxShadow:'0 1px 2px rgba(0,0,0,.08)'}}>
+                {m.t}
+              </div>
+              {m.pend&&(
+                <button onClick={function(){reg(m.pend);}} style={{marginTop:6,background:C.green,color:'#fff',border:'none',borderRadius:20,padding:'7px 18px',fontWeight:700,fontSize:12,cursor:'pointer'}}>
+                  ✓ Confirmar e registrar
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {load&&(
+          <div style={{display:'flex',gap:4,padding:'10px 14px',background:'#fff',borderRadius:'18px 18px 18px 4px',width:'fit-content'}}>
+            {[0,1,2].map(function(j){return <div key={j} style={{width:6,height:6,borderRadius:'50%',background:C.accent,animation:'pulse 1s '+(j*.2)+'s infinite'}}/>;} )}
+          </div>
+        )}
+        <div ref={endRef}/>
+      </div>
+
+      {arq&&(
+        <div style={{margin:'0 12px',padding:'7px 12px',background:C.accentBg,border:'1px solid '+C.accentBorder,borderRadius:8,display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
+          <span style={{fontSize:12,color:C.accent,fontWeight:600}}>📎 {arq.name}</span>
+          <button onClick={function(){setArq(null);}} style={{background:'none',border:'none',color:C.muted,cursor:'pointer',fontSize:16}}>✕</button>
+        </div>
+      )}
+
+      <div style={{padding:'10px 12px',background:C.card,borderTop:'1px solid '+C.border,display:'flex',gap:8,alignItems:'center',flexShrink:0}}>
+        <input type="file" ref={fRef} style={{display:'none'}} accept=".pdf,.png,.jpg,.jpeg" onChange={function(e){setArq(e.target.files[0]);}}/>
+        <button onClick={function(){fRef.current&&fRef.current.click();}} style={{background:C.bg,border:'1px solid '+C.border,borderRadius:10,padding:'9px 10px',cursor:'pointer',fontSize:16,color:C.muted}}>📎</button>
+        <input value={txt} onChange={function(e){setTxt(e.target.value);}} onKeyDown={function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}}}
+          placeholder="Descreva o pagamento..."
+          style={{flex:1,background:C.bg,border:'1px solid '+C.border,borderRadius:20,padding:'9px 16px',fontSize:13,color:C.text,outline:'none'}}/>
+        <button onClick={send} disabled={load||(!txt.trim()&&!arq)} style={{background:load||(!txt.trim()&&!arq)?C.bg:C.accent,border:'1px solid '+(load||(!txt.trim()&&!arq)?C.border:C.accent),borderRadius:'50%',width:38,height:38,color:load||(!txt.trim()&&!arq)?C.muted:'#fff',cursor:load||(!txt.trim()&&!arq)?'default':'pointer',fontSize:15,display:'flex',alignItems:'center',justifyContent:'center'}}>
+          ➤
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TabExt(props) {
+  var pags=props.pags;
+  var [fil,setFil]=useState('TODOS');
+  var lista=fil==='TODOS'?pags:pags.filter(function(p){var iv=getInv(p.invId);return iv&&iv.cotas.some(function(c){return c.sid===fil;});});
+
+  return (
+    <div style={{overflowY:'auto',padding:'18px 14px 28px'}}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:14}}>
+        <h2 style={{fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",fontSize:16,color:C.text}}>Extrato</h2>
+        <select value={fil} onChange={function(e){setFil(e.target.value);}} style={{background:C.card,border:'1px solid '+C.border,borderRadius:8,color:C.text,padding:'5px 10px',fontSize:12}}>
+          <option value="TODOS">Todos</option>
+          {SOCIOS.map(function(s){return <option key={s.id} value={s.id}>{s.nome}</option>;})}
+        </select>
+      </div>
+
+      {lista.length===0?(
+        <div style={{textAlign:'center',padding:60,color:C.muted,fontSize:13}}>
+          <div style={{fontSize:36,marginBottom:10}}>📭</div>Nenhum pagamento encontrado.
+        </div>
+      ):[...lista].reverse().map(function(p){
+        var iv=getInv(p.invId), pg=getSocio(p.pago);
+        return (
+          <Cd key={p.id} style={{padding:'14px 16px',marginBottom:10}}>
+            <div style={{display:'flex',justifyContent:'space-between',marginBottom:10}}>
+              <div style={{display:'flex',alignItems:'center',gap:10}}>
+                <div style={{width:36,height:36,borderRadius:10,background:C.accentBg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:18,flexShrink:0}}>{iv&&iv.emoji}</div>
+                <div>
+                  <div style={{fontWeight:700,color:C.text,fontSize:13}}>{p.desc}</div>
+                  <div style={{fontSize:11,color:C.muted}}>{iv&&iv.nome} · {p.data&&fmtD(p.data)}</div>
+                </div>
+              </div>
+              <div style={{textAlign:'right',flexShrink:0,marginLeft:8}}>
+                <div style={{fontWeight:800,fontSize:14,color:C.accent,fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif"}}>{R$(p.valor)}</div>
+                <div style={{fontSize:10,color:C.muted}}>por <span style={{color:pg&&pg.cor,fontWeight:700}}>{pg&&pg.ini}</span></div>
+              </div>
+            </div>
+            <div style={{background:C.bg,borderRadius:10,padding:'10px 12px'}}>
+              <div style={{fontSize:10,color:C.muted,fontWeight:600,letterSpacing:.5,marginBottom:8}}>DIVISÃO PROPORCIONAL</div>
+              {iv&&iv.cotas.map(function(c){
+                var s=getSocio(c.sid), v=p.valor*c.pct/100, ok=c.sid===p.pago;
+                return (
+                  <div key={c.sid} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid '+C.border}}>
+                    <div style={{display:'flex',alignItems:'center',gap:6}}>
+                      <Av s={s} sz={22}/>
+                      <span style={{fontSize:12,color:C.text,fontWeight:500}}>{s.nome}</span>
+                      <span style={{fontSize:10,color:C.muted}}>{c.pct}%</span>
+                    </div>
+                    <div style={{display:'flex',alignItems:'center',gap:6}}>
+                      <span style={{fontWeight:700,fontSize:13}}>{R$(v)}</span>
+                      <Pill c={ok?C.green:C.red} bg={ok?C.greenBg:'#FEF2F2'}>{ok?'✓ quitado':'pendente'}</Pill>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Cd>
+        );
+      })}
+    </div>
+  );
+}
+
+function TabInd(props) {
+  var inds=props.inds, dispatch=props.dispatch;
+  var [de,setDe]=useState('A');
+  var [para,setPara]=useState('B');
+  var [val,setVal]=useState('');
+  var [desc,setDesc]=useState('');
+  var tot=inds.reduce(function(a,i){return a+i.valor*.2;},0);
+
+  function reg(){
+    if(!val||de===para) return;
+    dispatch({t:'IND',v:{id:Date.now(),de:de,para:para,valor:parseFloat(val),desc:desc,data:new Date().toISOString().slice(0,10)}});
+    setVal(''); setDesc('');
+  }
+
+  return (
+    <div style={{overflowY:'auto',padding:'18px 14px 28px'}}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:14}}>
+        <h2 style={{fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",fontSize:16,color:C.text}}>Indicações</h2>
+        <Pill>20% comissão</Pill>
+      </div>
+
+      <Cd style={{padding:'16px 18px',marginBottom:14,background:'linear-gradient(135deg,#7C3AED,#5B21B6)',border:'none'}}>
+        <div style={{fontSize:11,color:'rgba(255,255,255,.6)',fontWeight:600,marginBottom:4}}>TOTAL EM COMISSÕES</div>
+        <div style={{fontSize:24,fontWeight:800,color:'#fff',fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif"}}>{R$(tot)}</div>
+        <div style={{fontSize:11,color:'rgba(255,255,255,.5)',marginTop:4}}>entre os sócios indicadores</div>
+      </Cd>
+
+      <Cd style={{padding:'16px',marginBottom:14}}>
+        <div style={{fontSize:11,color:C.muted,fontWeight:700,letterSpacing:.5,marginBottom:12}}>NOVA INDICAÇÃO</div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:10}}>
+          <div>
+            <label style={{fontSize:11,color:C.muted,display:'block',marginBottom:4}}>Quem indicou</label>
+            <select value={de} onChange={function(e){setDe(e.target.value);}} style={{width:'100%',background:C.bg,border:'1px solid '+C.border,borderRadius:8,color:C.text,padding:'8px 10px',fontSize:12}}>
+              {SOCIOS.map(function(s){return <option key={s.id} value={s.id}>{s.nome}</option>;})}
+            </select>
+          </div>
+          <div>
+            <label style={{fontSize:11,color:C.muted,display:'block',marginBottom:4}}>Sócio indicado</label>
+            <select value={para} onChange={function(e){setPara(e.target.value);}} style={{width:'100%',background:C.bg,border:'1px solid '+C.border,borderRadius:8,color:C.text,padding:'8px 10px',fontSize:12}}>
+              {SOCIOS.map(function(s){return <option key={s.id} value={s.id}>{s.nome}</option>;})}
+            </select>
+          </div>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
+          <div>
+            <label style={{fontSize:11,color:C.muted,display:'block',marginBottom:4}}>Valor do negócio</label>
+            <input type="number" value={val} onChange={function(e){setVal(e.target.value);}} placeholder="R$ 0,00"
+              style={{width:'100%',background:C.bg,border:'1px solid '+C.border,borderRadius:8,color:C.text,padding:'8px 10px',fontSize:12}}/>
+          </div>
+          <div>
+            <label style={{fontSize:11,color:C.muted,display:'block',marginBottom:4}}>Descrição</label>
+            <input value={desc} onChange={function(e){setDesc(e.target.value);}} placeholder="Ex: Consultoria"
+              style={{width:'100%',background:C.bg,border:'1px solid '+C.border,borderRadius:8,color:C.text,padding:'8px 10px',fontSize:12}}/>
+          </div>
+        </div>
+        {val&&de!==para&&(
+          <div style={{background:C.accentBg,border:'1px solid '+C.accentBorder,borderRadius:8,padding:'8px 12px',fontSize:12,color:C.accent,fontWeight:600,marginBottom:10}}>
+            💰 Comissão = {R$(parseFloat(val)*.2)} para {getSocio(de)&&getSocio(de).nome}
+          </div>
+        )}
+        <button onClick={reg} disabled={!val||de===para} style={{width:'100%',background:(!val||de===para)?C.bg:C.accent,color:(!val||de===para)?C.muted:'#fff',border:'1px solid '+((!val||de===para)?C.border:C.accent),borderRadius:10,padding:'10px 0',fontWeight:700,cursor:'pointer',fontSize:13}}>
+          Registrar Indicação
+        </button>
+      </Cd>
+
+      {[...inds].reverse().map(function(ind){
+        var sd=getSocio(ind.de), sp=getSocio(ind.para);
+        return (
+          <Cd key={ind.id} style={{padding:'14px 16px',marginBottom:8}}>
+            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+              <div style={{display:'flex',alignItems:'center',gap:8}}>
+                <Av s={sd} sz={32}/>
+                <span style={{fontSize:18,color:C.light}}>→</span>
+                <Av s={sp} sz={32}/>
+                <div style={{marginLeft:4}}>
+                  <div style={{fontSize:12,color:C.text,fontWeight:600}}>{ind.desc||'Indicação'}</div>
+                  <div style={{fontSize:11,color:C.muted}}>Negócio: {R$(ind.valor)} · {ind.data&&fmtD(ind.data)}</div>
+                </div>
+              </div>
+              <div style={{textAlign:'right',flexShrink:0,marginLeft:8}}>
+                <div style={{color:C.purple,fontWeight:800,fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",fontSize:14}}>{R$(ind.valor*.2)}</div>
+                <div style={{fontSize:10,color:C.muted}}>comissão</div>
+              </div>
+            </div>
+          </Cd>
+        );
+      })}
+    </div>
+  );
+}
+
+function App() {
+  var [st,dispatch]=useReducer(reducer,{pags:PAGS0,inds:INDS0});
+  var [aba,setAba]=useState('dashboard');
+  var tabs=[
+    {id:'dashboard',label:'Dashboard', icon:'📊'},
+    {id:'wpp',       label:'WhatsApp', icon:'💬'},
+    {id:'extrato',   label:'Extrato',  icon:'📋'},
+    {id:'indicacoes',label:'Indicações',icon:'🤝'},
+  ];
+  return (
+    <div style={{fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",background:C.bg,display:'flex',flexDirection:'column',maxWidth:480,margin:'0 auto',height:'100vh',boxShadow:'0 0 40px rgba(0,0,0,.1)'}}>
+      <div style={{background:C.card,borderBottom:'1px solid '+C.border,padding:'14px 18px 10px',flexShrink:0}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <div>
+            <div style={{fontFamily:"'Plus Jakarta Sans',-apple-system,sans-serif",fontSize:20,fontWeight:800,color:C.text,letterSpacing:'-.5px'}}>
+              Gestor<span style={{color:C.accent}}>Sócios</span>
+            </div>
+            <div style={{fontSize:10,color:C.muted,letterSpacing:'1.5px',textTransform:'uppercase'}}>Controle Financeiro Inteligente</div>
+          </div>
+          <div style={{display:'flex',gap:4}}>
+            {SOCIOS.map(function(s){return(
+              <div key={s.id} style={{width:28,height:28,borderRadius:'50%',background:s.bg,border:'1.5px solid '+s.cor+'44',display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,fontWeight:700,color:s.cor}}>{s.ini}</div>
+            );})}
+          </div>
+        </div>
+      </div>
+
+      <div style={{flex:1,overflow:'hidden',display:'flex',flexDirection:'column',minHeight:0}}>
+        {aba==='dashboard'&&<TabDash pags={st.pags} inds={st.inds}/>}
+        {aba==='wpp'      &&<TabWpp  dispatch={dispatch}/>}
+        {aba==='extrato'  &&<TabExt  pags={st.pags}/>}
+        {aba==='indicacoes'&&<TabInd inds={st.inds} dispatch={dispatch}/>}
+      </div>
+
+      <div style={{display:'flex',background:C.card,borderTop:'1px solid '+C.border,flexShrink:0}}>
+        {tabs.map(function(t){return(
+          <button key={t.id} onClick={function(){setAba(t.id);}} style={{flex:1,background:'none',border:'none',cursor:'pointer',borderTop:'2px solid '+(aba===t.id?C.accent:'transparent'),padding:'10px 4px',display:'flex',flexDirection:'column',alignItems:'center',gap:2}}>
+            <span style={{fontSize:18}}>{t.icon}</span>
+            <span style={{fontSize:9,fontWeight:700,color:aba===t.id?C.accent:C.light}}>{t.label}</span>
+          </button>
+        );})}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
